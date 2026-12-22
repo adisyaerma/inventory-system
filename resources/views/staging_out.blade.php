@@ -155,6 +155,11 @@
                 <small class="text-muted">Kelola data staging out</small>
             </div>
             <div class="float-end mt-3">
+                <button type="button" class="btn-sm btn btn-outline-primary d-none me-1" id="btnBulkConfirmDelivery">
+                    <i class="bx bxs-truck"></i>
+                    <span class="d-none d-md-inline ms-1">Isi Tgl Kirim (<span id="selectedDeliveryCount">0</span>)</span>
+                </button>
+
                 <button type="button" class="btn-sm btn btn-outline-success d-none me-1" id="btnBulkAssignSource">
                     <i class="bx bx-transfer"></i>
                     <span class="d-none d-md-inline ms-1">Atur Sumber (<span id="selectedAssignCount">0</span>)</span>
@@ -2220,6 +2225,56 @@
     </div>
 
     {{-- ================= MODAL KONFIRMASI TANGGAL RESI PENGIRIMAN ================= --}}
+    <div class="modal fade" id="bulkDeliveryModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
+        aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-md">
+            <div class="modal-content">
+                <form id="formBulkDelivery">
+                    <div class="modal-header border-0 px-4 pt-4 pb-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="rounded-3 d-flex align-items-center justify-content-center"
+                                style="width: 48px; height: 48px; background: rgba(var(--bs-success-rgb), .12); color: var(--bs-success);">
+                                <i class="bx bxs-truck fs-3"></i>
+                            </div>
+                            <div>
+                                <h5 class="modal-title fw-bold mb-1">Isi Tanggal Kirim Sekaligus</h5>
+                                <p class="mb-0 text-muted small"><span id="bulkDeliveryCount">0</span> barang terpilih</p>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+
+                    <div class="modal-body px-4 pt-2 pb-3">
+                        <div class="d-flex align-items-start gap-3 p-3 rounded-3 mb-4" style="background: #f8f9fa;">
+                            <div class="text-success mt-1"><i class="bx bx-info-circle fs-4"></i></div>
+                            <div>
+                                <div class="fw-semibold mb-1">Satu tanggal untuk semua barang terpilih</div>
+                                <div class="text-muted small">
+                                    Pilih tanggal pada resi ketika barang dikirim. Setelah dikonfirmasi,
+                                    semua barang terpilih dipindahkan ke history.
+                                </div>
+                            </div>
+                        </div>
+
+                        <label for="bulkDeliveryDate" class="form-label fw-semibold">Tanggal Resi Pengiriman</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-transparent"><i class="bx bx-calendar-check text-success"></i></span>
+                            <input type="date" class="form-control" id="bulkDeliveryDate" required>
+                        </div>
+                        <div class="form-text"><i class="bx bx-info-circle me-1"></i> Otomatis memakai tanggal hari ini.</div>
+                    </div>
+
+                    <div class="modal-footer border-0 px-4 pb-4 pt-2">
+                        <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-success px-4" id="btnSaveBulkDelivery">
+                            <i class="bx bx-check-circle me-1"></i> Konfirmasi Kirim
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade" id="confirmDeliveryModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
         aria-hidden="true">
 
@@ -5361,6 +5416,8 @@
                 $('#btnBulkDelete').toggleClass('d-none', selectedStagingOutIds.size === 0);
                 $('#selectedAssignCount').text(selectedStagingOutIds.size);
                 $('#btnBulkAssignSource').toggleClass('d-none', selectedStagingOutIds.size === 0);
+                $('#selectedDeliveryCount').text(selectedStagingOutIds.size);
+                $('#btnBulkConfirmDelivery').toggleClass('d-none', selectedStagingOutIds.size === 0);
             }
 
             function resetStagingOutSelection() {
@@ -5411,6 +5468,79 @@
 
             $('#stagingOut').on('draw.dt', function() {
                 resetStagingOutSelection();
+            });
+
+            // ================= ISI TANGGAL KIRIM UNTUK BANYAK BARANG SEKALIGUS =================
+            const URL_BULK_DELIVERY = @json(\Illuminate\Support\Facades\Route::has('stagings-out.bulk-confirm-delivery') ? route('stagings-out.bulk-confirm-delivery') : null);
+
+            $('#btnBulkConfirmDelivery').on('click', function() {
+                if (selectedStagingOutIds.size === 0) return;
+
+                const t = new Date();
+                $('#bulkDeliveryCount').text(selectedStagingOutIds.size);
+                $('#bulkDeliveryDate').val(t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' +
+                    String(t.getDate()).padStart(2, '0'));
+                $('#bulkDeliveryModal').modal('show');
+            });
+
+            $('#formBulkDelivery').on('submit', function(e) {
+                e.preventDefault();
+
+                if (reportChecks(collectChecks([{
+                        el: '#bulkDeliveryDate',
+                        validate: requiredCheck('Tanggal resi pengiriman belum diisi.')
+                    }]), 'Tanggal belum diisi')) return;
+
+                if (!URL_BULK_DELIVERY) {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Route belum terdaftar',
+                        text: 'Daftarkan route stagings-out.bulk-confirm-delivery terlebih dahulu.'
+                    });
+                    return;
+                }
+
+                const btnHtml = '<i class="bx bx-check-circle me-1"></i> Konfirmasi Kirim';
+
+                $.ajax({
+                    url: URL_BULK_DELIVERY,
+                    method: 'POST',
+                    data: {
+                        _token: '{{ csrf_token() }}',
+                        ids: Array.from(selectedStagingOutIds),
+                        delivery_receipt_date: $('#bulkDeliveryDate').val()
+                    },
+                    beforeSend: function() {
+                        $('#btnSaveBulkDelivery').prop('disabled', true).html(
+                            '<span class="spinner-border spinner-border-sm me-1"></span> Menyimpan...');
+                    },
+                    success: function(res) {
+                        $('#btnSaveBulkDelivery').prop('disabled', false).html(btnHtml);
+                        $('#bulkDeliveryModal').modal('hide');
+                        table.ajax.reload(null, false);
+                        resetStagingOutSelection();
+
+                        Swal.fire({
+                            toast: true,
+                            position: 'top-end',
+                            icon: 'success',
+                            title: res.message,
+                            timer: 3000,
+                            showConfirmButton: false,
+                            didOpen: () => {
+                                document.querySelector('.swal2-container').style.zIndex = '9999999';
+                            }
+                        });
+                    },
+                    error: function(xhr) {
+                        $('#btnSaveBulkDelivery').prop('disabled', false).html(btnHtml);
+                        showAjaxError(xhr);
+                    }
+                });
+            });
+
+            $('#bulkDeliveryModal').on('hidden.bs.modal', function() {
+                this.querySelector('form').reset();
             });
 
             $('#btnBulkDelete').on('click', function() {

@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\PackingBill;
 use App\Models\PackingMaterial;
+use App\Models\PackingPreset;
 use App\Models\StagingOut;
 use App\Models\StagingOutHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class PackingBillController extends Controller
 {
@@ -52,7 +54,13 @@ class PackingBillController extends Controller
                 'qty' => $h->initial_qty,
             ]))->values(),
             'materials' => PackingMaterial::where('aktif', true)->orderBy('nama')
-                ->get(['id', 'kode', 'nama', 'satuan', 'harga']),
+                ->get()
+                ->map(fn ($m) => $m->only(['id', 'kode', 'nama', 'satuan', 'deskripsi', 'harga', 'harga_manual']))
+                ->values(),
+            // Paket material (kosong kalau migration packing_presets belum dijalankan).
+            'presets' => Schema::hasTable('packing_presets')
+                ? PackingPreset::orderBy('nama')->get()->map(fn ($p) => $p->toPayload())->values()
+                : [],
             'bill' => $bill ? [
                 'id' => $bill->id,
                 'total' => $bill->total,
@@ -61,6 +69,8 @@ class PackingBillController extends Controller
                     'items' => $k->items->map(fn ($i) => [
                         'staging_out_id' => $i->staging_out_id,
                         'item_label' => $i->item_label,
+                        // Qty item di koli ini (satu item bisa dibagi ke beberapa koli); null = tidak dicatat.
+                        'qty' => $i->getAttributes()['qty'] ?? null,
                     ])->values(),
                     'lines' => $k->lines->map(fn ($l) => $this->linePayload($l))->values(),
                 ])->values(),
@@ -98,14 +108,20 @@ class PackingBillController extends Controller
             'kolis.*.id' => ['nullable', 'integer'],
             'kolis.*.items' => ['nullable', 'array'],
             'kolis.*.items.*' => ['integer'],
+            'kolis.*.item_qty' => ['nullable', 'array'],
+            'kolis.*.item_qty.*' => ['nullable', 'numeric', 'min:0', 'max:999999'],
             'kolis.*.lines' => ['present', 'array'],
             'kolis.*.lines.*.id' => ['nullable', 'integer'],
             'kolis.*.lines.*.material_id' => ['required', 'integer', 'exists:packing_materials,id'],
             'kolis.*.lines.*.qty' => ['required', 'numeric', 'gt:0', 'max:999999'],
+            'kolis.*.lines.*.catatan' => ['nullable', 'string', 'max:255'],
+            'kolis.*.lines.*.harga' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
             'shared' => ['nullable', 'array'],
             'shared.*.id' => ['nullable', 'integer'],
             'shared.*.material_id' => ['required', 'integer', 'exists:packing_materials,id'],
             'shared.*.qty' => ['required', 'numeric', 'gt:0', 'max:999999'],
+            'shared.*.catatan' => ['nullable', 'string', 'max:255'],
+            'shared.*.harga' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
         ], [
             'kolis.*.lines.*.material_id.required' => 'Material wajib dipilih.',
             'kolis.*.lines.*.material_id.exists' => 'Material tidak ditemukan.',
@@ -190,9 +206,13 @@ class PackingBillController extends Controller
                 $keepKoli = [];
                 $keepLines = [];
                 $total = 0;
+                // Kolom catatan baru ada setelah migration dijalankan.
+                $hasCatatan = Schema::hasColumn('packing_bill_lines', 'catatan');
+                // Kolom qty isi koli baru ada setelah migration dijalankan.
+                $hasItemQty = Schema::hasColumn((new \App\Models\PackingKoli)->items()->getRelated()->getTable(), 'qty');
 
                 // Simpan 1 baris material (baru / update), kembalikan id & harga tersimpan.
-                $saveLine = function (array $in, ?int $koliId, int $sort) use (&$keepLines, &$total, $oldLines, $materials, $bill) {
+                $saveLine = function (array $in, ?int $koliId, int $sort) use (&$keepLines, &$total, $oldLines, $materials, $bill, $hasCatatan) {
                     $old = ! empty($in['id']) ? $oldLines->get((int) $in['id']) : null;
                     $mat = $materials->get((int) $in['material_id']);
                     $sameMaterial = $old && (int) $old->packing_material_id === (int) $mat->id;
@@ -202,7 +222,14 @@ class PackingBillController extends Controller
                     }
 
                     $qty = round((float) $in['qty'], 3);
-                    $harga = $sameMaterial ? (float) $old->harga : (float) $mat->harga;
+                    // Material berpenanda "harga manual" (mis. palet / peti custom): harga diisi user di form.
+                    // Selain itu harga dari master (atau harga tersimpan kalau material baris tidak diganti).
+                    if ($mat->getAttributes()['harga_manual'] ?? false) {
+                        // Boleh dikosongkan (tersimpan 0), bisa diisi belakangan lewat edit bill.
+                        $harga = round(max(0, (float) ($in['harga'] ?? 0)), 2);
+                    } else {
+                        $harga = $sameMaterial ? (float) $old->harga : (float) $mat->harga;
+                    }
                     $subtotal = round($qty * $harga, 2);
 
                     $payload = [
@@ -224,6 +251,11 @@ class PackingBillController extends Controller
                     }
 
                     $keepLines[] = $line->id;
+
+                    if ($hasCatatan) {
+                        $note = isset($in['catatan']) && trim((string) $in['catatan']) !== '' ? trim($in['catatan']) : null;
+                        \App\Models\PackingBillLine::whereKey($line->id)->update(['catatan' => $note]);
+                    }
                     $total += $subtotal;
 
                     return [
@@ -251,6 +283,8 @@ class PackingBillController extends Controller
                     $oldLabels = $old ? $old->items->pluck('item_label', 'staging_out_id') : collect();
                     $koli->items()->delete();
 
+                    $itemQty = $k['item_qty'] ?? [];
+
                     if ($koliCount > 1) {
                         foreach (array_unique(array_map('intval', $k['items'] ?? [])) as $sid) {
                             if ($rows->has($sid)) {
@@ -263,7 +297,14 @@ class PackingBillController extends Controller
                                 abort(422, 'Item tidak ada di SO ini.');
                             }
 
-                            $koli->items()->create(['staging_out_id' => $sid, 'item_label' => $label]);
+                            $koliItem = $koli->items()->create(['staging_out_id' => $sid, 'item_label' => $label]);
+
+                            // Qty item di koli ini; lewat query terpisah supaya tidak bergantung pada $fillable model.
+                            if ($hasItemQty) {
+                                $q = $itemQty[$sid] ?? $itemQty[(string) $sid] ?? null;
+                                $koliItem->newQuery()->whereKey($koliItem->getKey())
+                                    ->update(['qty' => ($q !== null && $q !== '' && (float) $q > 0) ? round((float) $q, 3) : null]);
+                            }
                         }
                     }
 
@@ -331,9 +372,25 @@ class PackingBillController extends Controller
      */
     public function print(PackingBill $packingBill)
     {
-        $bill = $this->loadBill($packingBill->so_number);
+        $so = $packingBill->so_number;
+        $bill = $this->loadBill($so);
 
-        return view('packing_bill_print', ['bill' => $bill]);
+        // Item SO beserta qty total (dari staging_outs; kalau sudah terkirim dari history).
+        // Dipakai di cetakan: isi koli untuk bill 1 koli, dan cadangan qty kalau qty isi koli tidak diisi.
+        $live = StagingOut::with('item')->where('so_number', $so)->orderBy('id')->get();
+        $archived = $this->archivedRows($so, $live->pluck('id')->all());
+
+        $soItems = $live->toBase()->map(fn ($r) => [
+            'id' => $r->id,
+            'label' => $this->itemLabel($r),
+            'qty' => $r->qty,
+        ])->concat($archived->toBase()->map(fn ($h) => [
+            'id' => $h->staging_out_id,
+            'label' => $this->historyItemLabel($h),
+            'qty' => $h->initial_qty,
+        ]))->values();
+
+        return view('packing_bill_print', ['bill' => $bill, 'soItems' => $soItems]);
     }
 
     protected function loadBill(string $so): ?PackingBill
@@ -355,6 +412,7 @@ class PackingBillController extends Controller
             'satuan' => $l->satuan,
             'qty' => $l->qty,
             'harga' => $l->harga,
+            'catatan' => $l->getAttributes()['catatan'] ?? null,
         ];
     }
 

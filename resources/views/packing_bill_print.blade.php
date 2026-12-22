@@ -8,6 +8,23 @@
     @php
         $rp = fn($n) => 'Rp ' . number_format((float) $n, 0, ',', '.');
         $q = fn($n) => rtrim(rtrim(number_format((float) $n, 3, ',', '.'), '0'), ',');
+        // Item SO + qty total (isi koli bill 1 koli, dan cadangan kalau qty isi koli tidak diisi di form).
+        $soItems = collect($soItems ?? []);
+        $qtyById = $soItems->keyBy('id');
+        $isiSemua = $soItems->filter(fn($r) => !empty($r['label']))->values()->all();
+        // Isi koli: [label, qty]. Qty = qty di koli itu (kalau diisi), kalau tidak = qty total item.
+        $isiKoli = fn($koli) => $koli->items
+            ->map(function ($it) use ($qtyById) {
+                $own = $it->getAttributes()['qty'] ?? null;
+                $qty = ($own !== null && (float) $own > 0)
+                    ? $own
+                    : (optional($qtyById->get($it->staging_out_id))['qty'] ?? null);
+
+                return ['label' => $it->item_label, 'qty' => $qty];
+            })
+            ->filter(fn($r) => !empty($r['label']))
+            ->values()
+            ->all();
     @endphp
     <style>
         * {
@@ -99,6 +116,32 @@
             color: #6b7390;
         }
 
+        .isi-wrap {
+            margin-top: .35rem;
+        }
+
+        .chip {
+            display: inline-block;
+            margin: 0 .25rem 0 .2rem;
+            padding: .1rem .7rem;
+            border: 1px solid #c7cbf0;
+            border-radius: 999px;
+            font-weight: 600;
+            color: #2b3350;
+            background: #fff;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        .chip .x {
+            font-weight: 400;
+            color: #8a93a8;
+        }
+
+        .chip b {
+            color: #4f46e5;
+        }
+
         tr.sub td {
             font-weight: 700;
             background: #fafbff;
@@ -177,6 +220,15 @@
             <div>{{ $bill->customer ?: '-' }}</div>
             <div class="muted">Tanggal</div>
             <div>{{ optional($bill->tanggal)->format('d M Y') }}</div>
+            {{-- 1 koli: isi koli tidak dicatat per koli, jadi isinya semua item SO beserta qty --}}
+            @if ($bill->kolis->count() === 1 && count($isiSemua))
+                <div class="muted">Isi Koli</div>
+                <div>
+                    @foreach ($isiSemua as $it)
+                        <span class="chip" style="margin-left:0">{{ $it['label'] }}@if ($it['qty'] !== null) <span class="x">×</span> <b>{{ $q($it['qty']) }}</b>@endif</span>
+                    @endforeach
+                </div>
+            @endif
         </div>
 
         @php
@@ -202,8 +254,14 @@
                         <tr class="grp">
                             <td colspan="6">
                                 Koli {{ $loop->iteration }}
-                                @if ($koli->items->isNotEmpty())
-                                    <span class="isi">- isi: {{ $koli->items->pluck('item_label')->filter()->implode('; ') }}</span>
+                                @php $isi = $isiKoli($koli); @endphp
+                                @if (count($isi))
+                                    <div class="isi-wrap">
+                                        <span class="isi">Isi koli:</span>
+                                        @foreach ($isi as $it)
+                                            <span class="chip">{{ $it['label'] }}@if ($it['qty'] !== null) <span class="x">×</span> <b>{{ $q($it['qty']) }}</b>@endif</span>
+                                        @endforeach
+                                    </div>
                                 @endif
                             </td>
                         </tr>

@@ -54,6 +54,13 @@ class StockMutationController extends Controller
             });
         }
 
+        // Jenis mutasi: in = barang masuk (qty_in > 0), out = barang keluar (qty_out > 0).
+        if ($request->direction === 'in') {
+            $query->where('qty_in', '>', 0);
+        } elseif ($request->direction === 'out') {
+            $query->where('qty_out', '>', 0);
+        }
+
         return DataTables::eloquent($query)
 
             ->addIndexColumn()

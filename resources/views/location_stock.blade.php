@@ -1692,13 +1692,9 @@
                         <div class="fx-chip">
                             <i class="bi bi-geo-alt"></i>
                             <label for="filterLocation">Lokasi</label>
+                            {{-- Pilihan lokasi dimuat per pencarian lewat AJAX (cepat walau lokasi ribuan) --}}
                             <select id="filterLocation">
-                                <option value="">Semua Lokasi</option>
-                                @foreach ($locations as $location)
-                                    <option value="{{ $location->id }}">
-                                        {{ $location->location_name }}
-                                    </option>
-                                @endforeach
+                                <option value=""></option>
                             </select>
                         </div>
 
@@ -2092,8 +2088,33 @@
             $(document).ready(function() {
 
                 // Select2
+                // Lokasi: daftar dimuat per pencarian (maks. 30 hasil) supaya dropdown langsung terbuka
+                // walau jumlah lokasi sangat banyak. Tanpa ketikan, tampil 30 lokasi pertama.
                 $('#filterLocation').select2({
-                    width: '100%'
+                    width: '100%',
+                    placeholder: 'Semua Lokasi',
+                    allowClear: true,
+                    ajax: {
+                        url: "{{ route('scan.location.options') }}",
+                        dataType: 'json',
+                        delay: 250,
+                        cache: true,
+                        data: function(params) {
+                            return {
+                                q: params.term || ''
+                            };
+                        },
+                        processResults: function(data) {
+                            return {
+                                results: data.map(function(l) {
+                                    return {
+                                        id: l.id,
+                                        text: l.label
+                                    };
+                                })
+                            };
+                        }
+                    }
                 });
 
                 $('#filterIncoterms').select2({

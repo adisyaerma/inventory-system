@@ -19,12 +19,14 @@
                     </div>
                     <div>
                         <small class="text-muted d-block">Total Bill</small>
-                        <h4 class="fw-bold mb-1">{{ number_format($totalBill, 0, ',', '.') }}</h4>
-                        @if ($createdToday > 0)
-                            <small class="text-primary"><i class="bi bi-arrow-up-short"></i> +{{ $createdToday }} hari ini</small>
-                        @else
-                            <small class="text-muted">Seluruh bill</small>
-                        @endif
+                        <h4 class="fw-bold mb-1" id="cardTotalBill">{{ number_format($totalBill, 0, ',', '.') }}</h4>
+                        <div id="cardTotalNote">
+                            @if ($createdToday > 0)
+                                <small class="text-primary"><i class="bi bi-arrow-up-short"></i> +{{ $createdToday }} hari ini</small>
+                            @else
+                                <small class="text-muted">Seluruh bill</small>
+                            @endif
+                        </div>
                     </div>
                 </div>
             </div>
@@ -39,8 +41,8 @@
                     </div>
                     <div>
                         <small class="text-muted d-block">Total Nilai Packing</small>
-                        <h4 class="fw-bold mb-1">Rp {{ number_format($totalNilai, 0, ',', '.') }}</h4>
-                        <small class="text-muted">Jumlah semua bill</small>
+                        <h4 class="fw-bold mb-1" id="cardTotalNilai">Rp {{ number_format($totalNilai, 0, ',', '.') }}</h4>
+                        <small class="text-muted" id="cardNilaiNote">Jumlah semua bill</small>
                     </div>
                 </div>
             </div>
@@ -55,7 +57,7 @@
                     </div>
                     <div>
                         <small class="text-muted d-block">Di Staging Out</small>
-                        <h4 class="fw-bold mb-1">{{ number_format($stagingCount, 0, ',', '.') }}</h4>
+                        <h4 class="fw-bold mb-1" id="cardStaging">{{ number_format($stagingCount, 0, ',', '.') }}</h4>
                         <small class="text-warning">SO belum dikirim</small>
                     </div>
                 </div>
@@ -71,7 +73,7 @@
                     </div>
                     <div>
                         <small class="text-muted d-block">Terkirim</small>
-                        <h4 class="fw-bold mb-1">{{ number_format($deliveredCount, 0, ',', '.') }}</h4>
+                        <h4 class="fw-bold mb-1" id="cardDelivered">{{ number_format($deliveredCount, 0, ',', '.') }}</h4>
                         <small class="text-info">SO sudah dikirim</small>
                     </div>
                 </div>
@@ -87,7 +89,7 @@
                 <div class="card-header bg-white border-0 pt-4 px-4">
                     <div class="float-start">
                         <h5 class="mb-0 fw-bold">Daftar Bill</h5>
-                        <small class="text-muted">Klik <i class="bi bi-eye"></i> untuk melihat rincian, atau
+                        <small class="text-muted">Klik <i class="bi bi-eye"></i> atau No. SO untuk membuka rincian bill, atau
                             <i class="bi bi-pencil-square"></i> untuk mengubah bill</small>
                     </div>
                     <div class="float-end mt-3">
@@ -209,62 +211,6 @@
                                 </select>
                                 <span>data</span>
                             </div>
-                        </div>
-
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {{-- ================= KANAN: DETAIL BILL ================= --}}
-        <div class="col-lg-4 d-none" id="billDetailCol">
-            <div class="card border-0 shadow-sm" style="position:sticky; top:1rem; max-height:calc(100vh - 2rem);">
-                <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center pt-4 px-4 flex-shrink-0">
-                    <div>
-                        <h5 class="mb-0 fw-bold">Detail Bill</h5>
-                        <small class="text-muted" id="detailSubtitle">-</small>
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <a href="#" class="btn-sm btn btn-warning d-none" id="detailEditBtn" title="Edit bill ini">
-                            <i class="bi bi-pencil-square"></i>
-                            <span class="d-none d-md-inline ms-1">Edit</span>
-                        </a>
-                        <a href="#" target="_blank" class="btn-sm btn border-secondary bg-white border d-none"
-                            id="detailPrintBtn" title="Cetak / PDF">
-                            <i class="bi bi-printer text-success"></i>
-                            <span class="d-none d-md-inline ms-1">Cetak</span>
-                        </a>
-                        <button type="button" class="btn-close" id="closeDetailBtn"></button>
-                    </div>
-                </div>
-
-                <div class="card-body" style="overflow-y:auto; min-height:0;">
-                    <div id="detailLoading" class="text-center text-muted py-5 d-none">
-                        <div class="spinner-border spinner-border-sm"></div>
-                        <p class="mt-2 mb-0 small">Memuat bill...</p>
-                    </div>
-
-                    <div id="detailContent" class="d-none">
-
-                        <div class="d-flex align-items-center justify-content-between mb-3">
-                            <div>
-                                <h6 class="fw-bold mb-0" id="detailSo">-</h6>
-                                <small class="text-muted" id="detailCustomer">-</small>
-                            </div>
-                            <span id="detailStatusBadge" class="badge">-</span>
-                        </div>
-
-                        <h6 class="fw-bold small text-uppercase text-muted mb-2">Informasi Bill</h6>
-                        <table class="table table-sm table-borderless mb-3">
-                            <tbody id="detailInfo"></tbody>
-                        </table>
-
-                        <h6 class="fw-bold small text-uppercase text-muted mb-2">Rincian Material</h6>
-                        <div id="detailKolis"></div>
-
-                        <div class="bill-detail-total">
-                            <span>Total Biaya Packing</span>
-                            <strong id="detailTotal">Rp 0</strong>
                         </div>
 
                     </div>
@@ -592,85 +538,11 @@
                 background: rgba(var(--fx-accent-rgb), .08);
                 color: var(--fx-accent);
             }
-
-            /* ---------- Panel detail bill ---------- */
-            .bill-koli {
-                background: #f8f9fb;
-                border: 1px solid #eceef2;
-                border-radius: .75rem;
-                padding: .7rem .85rem;
-                margin-bottom: .75rem;
-            }
-
-            .bill-koli.shared {
-                background: #fff8ec;
-                border-color: #f6e3bd;
-            }
-
-            .bill-koli-head {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: .5rem;
-                margin-bottom: .4rem;
-                font-size: .85rem;
-            }
-
-            .bill-koli-sub {
-                font-weight: 600;
-                color: #566a7f;
-                font-size: .8rem;
-            }
-
-            .bill-chip {
-                display: inline-block;
-                background: #fff;
-                border: 1px solid #dfe3e9;
-                border-radius: 999px;
-                padding: .05rem .55rem;
-                font-size: .72rem;
-                margin: 0 .25rem .25rem 0;
-            }
-
-            .bill-line {
-                display: flex;
-                justify-content: space-between;
-                gap: .75rem;
-                padding: .35rem 0;
-                border-top: 1px dashed #e3e6ec;
-                font-size: .82rem;
-            }
-
-            .bill-line:first-of-type {
-                border-top: 0;
-            }
-
-            .bill-line-sub {
-                color: #8a93a3;
-                font-size: .74rem;
-            }
-
-            .bill-detail-total {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                margin-top: .5rem;
-                padding: .75rem .9rem;
-                border-radius: .75rem;
-                background: #eef3ff;
-                color: #2f4ea2;
-                font-size: .9rem;
-            }
-
-            .bill-detail-total strong {
-                font-size: 1.05rem;
-            }
         </style>
 
         <script>
             $(function() {
                 const URL_DATA = @json(route('packing-bills.data'));
-                const URL_DETAIL = @json(route('packing-bills.detail', ':id'));
 
                 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
                     '&': '&amp;',
@@ -798,6 +670,29 @@
                         $('#recordCountLabel').text(
                             billTable.page.info().recordsTotal.toLocaleString('id-ID') + ' Records');
                     }
+                });
+
+                // Card di atas tabel mengikuti filter yang sedang dipakai (angkanya dikirim server bersama data tabel).
+                function updateBillCards(s) {
+                    if (!s) return;
+
+                    const nf = n => Number(n || 0).toLocaleString('id-ID');
+                    const filtered = !!($('#billSearch').val().trim() || $('#billStatus').val() || appliedStart ||
+                        appliedEnd);
+
+                    $('#cardTotalBill').text(nf(s.total_bill));
+                    $('#cardTotalNote').html(s.created_today > 0 ?
+                        '<small class="text-primary"><i class="bi bi-arrow-up-short"></i> +' + nf(s.created_today) +
+                        ' hari ini</small>' :
+                        '<small class="text-muted">' + (filtered ? 'Sesuai filter' : 'Seluruh bill') + '</small>');
+                    $('#cardTotalNilai').text(rupiah(s.total_nilai));
+                    $('#cardNilaiNote').text(filtered ? 'Jumlah bill sesuai filter' : 'Jumlah semua bill');
+                    $('#cardStaging').text(nf(s.staging));
+                    $('#cardDelivered').text(nf(s.delivered));
+                }
+
+                $('#billTable').on('xhr.dt', function(e, settings, json) {
+                    updateBillCards(json && json.summary);
                 });
 
                 function moveTableElements() {
@@ -947,109 +842,6 @@
                 });
 
                 refreshFilterState();
-
-                // ============ DETAIL BILL ============
-                function linesHtml(lines) {
-                    if (!lines || !lines.length) {
-                        return '<div class="text-muted small">Belum ada material.</div>';
-                    }
-
-                    return lines.map(l => `
-                        <div class="bill-line">
-                            <div>
-                                <div>${esc(l.nama_material)}</div>
-                                <div class="bill-line-sub">${fmtQty(l.qty)} ${esc(l.satuan || '')} &times; ${rupiah(l.harga)}</div>
-                            </div>
-                            <div class="fw-semibold text-nowrap">${rupiah(l.subtotal)}</div>
-                        </div>`).join('');
-                }
-
-                function koliHtml(title, subtotal, items, lines, shared) {
-                    const chips = (items || []).map(i => `<span class="bill-chip">${esc(i)}</span>`).join('');
-                    return `
-                        <div class="bill-koli ${shared ? 'shared' : ''}">
-                            <div class="bill-koli-head">
-                                <strong><i class="bi ${shared ? 'bi-layers' : 'bi-box'} me-1"></i>${esc(title)}</strong>
-                                <span class="bill-koli-sub">${rupiah(subtotal)}</span>
-                            </div>
-                            ${chips ? `<div class="mb-2"><span class="text-muted small me-1">Isi koli:</span>${chips}</div>` : ''}
-                            ${linesHtml(lines)}
-                        </div>`;
-                }
-
-                function renderDetail(res) {
-                    $('#detailSubtitle').text(res.so_number);
-                    $('#detailSo').text(res.so_number);
-                    $('#detailCustomer').text(res.customer);
-                    $('#detailStatusBadge')
-                        .attr('class', `badge bg-${res.status.color}-subtle text-${res.status.color}`)
-                        .text(res.status.label);
-
-                    const itemsText = res.items.length ? res.items.map(esc).join(', ') : '-';
-                    const diubah = res.diubah_oleh ?
-                        `${esc(res.diubah_pada)}<div class="text-muted" style="font-size:.72rem;">oleh ${esc(res.diubah_oleh)}</div>` :
-                        '<span class="text-muted">Belum pernah diubah</span>';
-
-                    $('#detailInfo').html(`
-                        <tr><td class="text-muted small">Tgl Bill</td><td class="text-end small">${esc(res.tanggal)}</td></tr>
-                        <tr><td class="text-muted small">Item di SO</td><td class="text-end small">${itemsText}</td></tr>
-                        <tr><td class="text-muted small">Jumlah Koli</td><td class="text-end small">${res.kolis.length}</td></tr>
-                        <tr><td class="text-muted small">Dibuat Oleh</td><td class="text-end small">${esc(res.dibuat_oleh)}</td></tr>
-                        <tr><td class="text-muted small align-top">Terakhir Diubah</td><td class="text-end small">${diubah}</td></tr>
-                    `);
-
-                    let html = '';
-                    res.kolis.forEach(k => {
-                        const title = res.multi ? `Koli ${k.no_koli}` : 'Material yang dipakai';
-                        html += koliHtml(title, k.subtotal, k.items, k.lines, false);
-                    });
-                    if (res.shared.lines.length) {
-                        html += koliHtml('Material Bersama', res.shared.subtotal, [], res.shared.lines, true);
-                    }
-                    $('#detailKolis').html(html || '<div class="text-muted small">Belum ada material.</div>');
-
-                    $('#detailTotal').text(rupiah(res.total));
-                    $('#detailEditBtn').attr('href', res.urls.edit).removeClass('d-none');
-                    $('#detailPrintBtn').attr('href', res.urls.print).removeClass('d-none');
-                }
-
-                function showDetailPanel() {
-                    $('#billTableCol').removeClass('col-12').addClass('col-lg-8');
-                    $('#billDetailCol').removeClass('d-none');
-                    billTable.columns.adjust();
-                }
-
-                function hideDetailPanel() {
-                    $('#billDetailCol').addClass('d-none');
-                    $('#billTableCol').removeClass('col-lg-8').addClass('col-12');
-                    billTable.columns.adjust();
-                }
-
-                $(document).on('click', '.btnViewBill', function() {
-                    const id = $(this).data('id');
-
-                    showDetailPanel();
-                    $('#detailContent').addClass('d-none');
-                    $('#detailLoading').removeClass('d-none').html(
-                        '<div class="spinner-border spinner-border-sm"></div><p class="mt-2 mb-0 small">Memuat bill...</p>');
-                    $('#detailSubtitle').text('Memuat...');
-                    $('#detailEditBtn, #detailPrintBtn').addClass('d-none');
-
-                    $.get(URL_DETAIL.replace(':id', id))
-                        .done(function(res) {
-                            renderDetail(res);
-                            $('#detailLoading').addClass('d-none');
-                            $('#detailContent').removeClass('d-none');
-                        })
-                        .fail(function(xhr) {
-                            const msg = (xhr.responseJSON && xhr.responseJSON.message) || xhr.statusText || '';
-                            $('#detailLoading').html(
-                                '<div class="text-danger small">Gagal memuat bill (HTTP ' + xhr.status + ').' +
-                                (msg ? '<br>' + esc(msg) : '') + '</div>');
-                        });
-                });
-
-                $('#closeDetailBtn').on('click', hideDetailPanel);
             });
         </script>
     @endpush

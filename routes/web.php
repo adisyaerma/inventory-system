@@ -15,6 +15,7 @@ use App\Http\Controllers\Web\VendorController;
 use App\Http\Controllers\Web\PackingMaterialController;
 use App\Http\Controllers\Web\PackingBillController;
 use App\Http\Controllers\Web\PackingBillHistoryController;
+use App\Http\Controllers\Web\PackingPresetController;
 
 use App\Models\Location;
 use Illuminate\Http\Request;
@@ -342,3 +343,26 @@ Route::get('packing-bills', [PackingBillHistoryController::class, 'index'])->nam
 Route::get('packing-bills/data', [PackingBillHistoryController::class, 'data'])->name('packing-bills.data');
 Route::get('packing-bills/{packingBill}/detail', [PackingBillHistoryController::class, 'detail'])->name('packing-bills.detail');
 Route::get('packing-bills/export', [PackingBillHistoryController::class, 'export'])->name('packing-bills.export');
+Route::post('/packing-presets', [PackingBillController::class, 'storePreset'])->name('packing-presets.store');
+Route::delete('/packing-presets/{preset}', [PackingBillController::class, 'destroyPreset'])->name('packing-presets.destroy');
+
+Route::get('/packing-presets', [PackingPresetController::class, 'index'])->name('packing-presets.index');
+Route::post('/packing-presets', [PackingPresetController::class, 'store'])->name('packing-presets.store');
+Route::put('/packing-presets/{preset}', [PackingPresetController::class, 'update'])->name('packing-presets.update');
+Route::delete('/packing-presets/{preset}', [PackingPresetController::class, 'destroy'])->name('packing-presets.destroy');
+
+
+Route::get('/packing-bills/{packingBill}/rincian', [PackingBillHistoryController::class, 'show'])
+    ->whereNumber('packingBill')
+    ->name('packing-bills.show');
+
+Route::get('/packing-bills/{packingBill}/excel', [PackingBillHistoryController::class, 'exportBill'])
+    ->whereNumber('packingBill')
+    ->name('packing-bills.export-bill');
+
+Route::get('/packing-bills/{packingBill}/excel', [PackingBillHistoryController::class, 'exportBill'])
+    ->whereNumber('packingBill')
+    ->name('packing-bills.export-bill');
+
+Route::post('/stagings-out/bulk-confirm-delivery', [StagingOutController::class, 'bulkConfirmDelivery'])
+    ->name('stagings-out.bulk-confirm-delivery');

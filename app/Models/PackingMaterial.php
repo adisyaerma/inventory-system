@@ -6,10 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 
 class PackingMaterial extends Model
 {
-    protected $fillable = ['kode', 'nama', 'satuan', 'harga', 'aktif'];
+    protected $fillable = ['kode', 'nama', 'satuan', 'deskripsi', 'harga', 'harga_manual', 'aktif'];
 
     protected $casts = [
         'harga' => 'decimal:2',
+        'harga_manual' => 'boolean',
         'aktif' => 'boolean',
     ];
 

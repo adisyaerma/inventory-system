@@ -663,7 +663,7 @@
                                     <i class="bi bi-search text-muted"></i>
                                 </span>
                                 <input type="text" id="customSearch" class="form-control border-start-0"
-                                    placeholder="Cari kode, nama, atau satuan...">
+                                    placeholder="Cari kode, nama, satuan, atau deskripsi...">
                             </div>
                         </div>
 
@@ -690,6 +690,7 @@
                             <th>No</th>
                             <th>Kode</th>
                             <th>Nama Material</th>
+                            <th>Deskripsi</th>
                             <th>Satuan</th>
                             <th class="text-end">Harga</th>
                             <th class="text-center">Status</th>
@@ -701,11 +702,22 @@
                             <tr>
                                 <td></td>
                                 <td class="fw-semibold">{{ $m->kode }}</td>
-                                <td>{{ $m->nama }}</td>
-                                <td>{{ $m->satuan }}</td>
-                                <td class="text-end" data-order="{{ (float) $m->harga }}">
-                                    Rp {{ number_format($m->harga, 0, ',', '.') }}
+                                <td>
+                                    {{ $m->nama }}
+                                    @if ($m->getAttributes()['harga_manual'] ?? false)
+                                        <span class="badge bg-warning-subtle text-warning ms-1">Harga manual</span>
+                                    @endif
                                 </td>
+                                <td class="text-muted small" style="max-width:260px;white-space:normal;"
+                                    title="{{ $m->deskripsi }}">{{ \Illuminate\Support\Str::limit($m->deskripsi, 80) ?: '-' }}</td>
+                                <td>{{ $m->satuan }}</td>
+                                @if ($m->getAttributes()['harga_manual'] ?? false)
+                                    <td class="text-end text-muted" data-order="0">Manual</td>
+                                @else
+                                    <td class="text-end" data-order="{{ (float) $m->harga }}">
+                                        Rp {{ number_format($m->harga, 0, ',', '.') }}
+                                    </td>
+                                @endif
                                 <td class="text-center" data-search="{{ $m->aktif ? 'aktif' : 'nonaktif' }}">
                                     @if ($m->aktif)
                                         <span class="badge bg-success-subtle text-success">Aktif</span>
@@ -719,7 +731,9 @@
                                             class="btn btn-sm bg-primary bg-opacity-10 text-primary rounded-3 border-0 btnEditMaterial"
                                             data-id="{{ $m->id }}" data-kode="{{ $m->kode }}"
                                             data-nama="{{ $m->nama }}" data-satuan="{{ $m->satuan }}"
+                                            data-deskripsi="{{ $m->deskripsi }}"
                                             data-harga="{{ (float) $m->harga }}" data-aktif="{{ $m->aktif ? 1 : 0 }}"
+                                            data-harga-manual="{{ ($m->getAttributes()['harga_manual'] ?? false) ? 1 : 0 }}"
                                             title="Ubah">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" class="fs-5"
                                                 viewBox="0 0 24 24">
@@ -786,18 +800,18 @@
                                 <div class="as-card-icon"><i class="bx bx-box"></i></div>
                                 <div>
                                     <strong>Informasi Material</strong>
-                                    <small>Isi kode, nama, satuan, dan harga per satuan.</small>
+                                    <small>Kode dibuat otomatis. Isi nama, satuan, dan harga per satuan.</small>
                                 </div>
                             </div>
 
-                            <div class="mb-3">
+                            {{-- <div class="mb-3">
                                 <label class="form-label fw-semibold">Kode</label>
                                 <div class="input-group">
                                     <span class="input-group-text"><i class="bx bx-barcode"></i></span>
-                                    <input type="text" class="form-control form-control-sm" id="mKode"
-                                        placeholder="Contoh: MAT-001">
+                                    <input type="text" class="form-control form-control-sm" id="mKode" readonly
+                                        placeholder="Dibuat otomatis (MAT-001, MAT-002, ...)">
                                 </div>
-                            </div>
+                            </div> --}}
 
                             <div class="mb-3">
                                 <label class="form-label fw-semibold">Nama Material</label>
@@ -806,6 +820,12 @@
                                     <input type="text" class="form-control form-control-sm" id="mNama"
                                         placeholder="Contoh: Carton Box">
                                 </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Deskripsi <span class="fw-normal text-muted">(opsional)</span></label>
+                                <textarea class="form-control form-control-sm" id="mDeskripsi" rows="2" maxlength="1000"
+                                    placeholder="Contoh: dipotong dari lembar 60x60, sudah termasuk sisa potongan"></textarea>
                             </div>
 
                             <div class="row">
@@ -818,7 +838,7 @@
                                     </div>
                                 </div>
 
-                                <div class="col-md-6 mb-3">
+                                <div class="col-md-6 mb-3" id="mHargaWrap">
                                     <label class="form-label fw-semibold">Harga per Satuan</label>
                                     <div class="input-group">
                                         <span class="input-group-text fw-semibold" style="font-size:.8rem">Rp</span>
@@ -826,6 +846,14 @@
                                             class="form-control form-control-sm" id="mHarga" placeholder="0">
                                     </div>
                                 </div>
+                            </div>
+
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" id="mHargaManual">
+                                <label class="form-check-label" for="mHargaManual">
+                                    Harga diisi manual di form bill
+                                    <span class="text-muted small d-block">Untuk palet / peti custom: harga ditentukan user per baris, harga di atas hanya referensi.</span>
+                                </label>
                             </div>
 
                             <div class="form-check form-switch mb-0">
@@ -965,7 +993,7 @@
                 autoWidth: false,
                 order: [],
                 columnDefs: [{
-                    targets: [0, 6],
+                    targets: [0, 7],
                     orderable: false,
                     searchable: false
                 }],
@@ -995,13 +1023,13 @@
 
             $('#filterStatus').on('change', function() {
                 const v = $(this).val();
-                table.column(5).search(v ? '^' + v + '$' : '', true, false).draw();
+                table.column(6).search(v ? '^' + v + '$' : '', true, false).draw();
             });
 
             $('#btnResetFilter').on('click', function() {
                 $('#customSearch').val('');
                 $('#filterStatus').val('');
-                table.search('').column(5).search('').draw();
+                table.search('').column(6).search('').draw();
             });
 
             // ---------------- Alert ----------------
@@ -1040,6 +1068,13 @@
             }
 
             // ---------------- Form tambah / ubah ----------------
+            // Harga manual: isian harga disembunyikan karena harga diisi user di form bill.
+            function syncHargaManual() {
+                $('#mHargaWrap').toggleClass('d-none', $('#mHargaManual').is(':checked'));
+            }
+
+            $('#mHargaManual').on('change', syncHargaManual);
+
             function openForm(d) {
                 $('#materialModalTitle').text(d ? 'Ubah Material' : 'Tambah Material');
                 $('#materialModalSub').text(d ? 'Ubah informasi material packing.' :
@@ -1050,8 +1085,11 @@
                 $('#mKode').val(d ? d.kode : '');
                 $('#mNama').val(d ? d.nama : '');
                 $('#mSatuan').val(d ? d.satuan : '');
+                $('#mDeskripsi').val(d ? d.deskripsi : '');
                 $('#mHarga').val(d ? d.harga : '');
                 $('#mAktif').prop('checked', d ? String(d.aktif) === '1' : true);
+                $('#mHargaManual').prop('checked', d ? String(d.hargaManual) === '1' : false);
+                syncHargaManual();
                 modal.show();
             }
 
@@ -1063,8 +1101,10 @@
                     kode: $(this).attr('data-kode'),
                     nama: $(this).attr('data-nama'),
                     satuan: $(this).attr('data-satuan'),
+                    deskripsi: $(this).attr('data-deskripsi'),
                     harga: $(this).attr('data-harga'),
-                    aktif: $(this).attr('data-aktif')
+                    aktif: $(this).attr('data-aktif'),
+                    hargaManual: $(this).attr('data-harga-manual')
                 });
             });
 
@@ -1074,10 +1114,10 @@
 
                 // Cek isian dulu supaya user langsung tahu apa yang kurang.
                 let problem = '';
-                if (!$('#mKode').val().trim()) problem = 'Kode wajib diisi.';
-                else if (!$('#mNama').val().trim()) problem = 'Nama material wajib diisi.';
+                if (!$('#mNama').val().trim()) problem = 'Nama material wajib diisi.';
                 else if (!$('#mSatuan').val().trim()) problem = 'Satuan wajib diisi.';
-                else if ($('#mHarga').val() === '' || Number($('#mHarga').val()) < 0) problem =
+                else if (!$('#mHargaManual').is(':checked') &&
+                    ($('#mHarga').val() === '' || Number($('#mHarga').val()) < 0)) problem =
                     'Harga wajib diisi dan tidak boleh minus.';
 
                 if (problem) {
@@ -1099,11 +1139,12 @@
                         'Accept': 'application/json'
                     },
                     data: {
-                        kode: $('#mKode').val().trim(),
                         nama: $('#mNama').val().trim(),
                         satuan: $('#mSatuan').val().trim(),
-                        harga: $('#mHarga').val(),
-                        aktif: $('#mAktif').is(':checked') ? 1 : 0
+                        deskripsi: $('#mDeskripsi').val().trim(),
+                        harga: $('#mHargaManual').is(':checked') ? 0 : $('#mHarga').val(),
+                        aktif: $('#mAktif').is(':checked') ? 1 : 0,
+                        harga_manual: $('#mHargaManual').is(':checked') ? 1 : 0
                     }
                 }).done(function(res) {
                     modal.hide();

@@ -1787,6 +1787,17 @@
                             </select>
                         </div>
 
+                        <!-- Jenis: barang masuk / keluar -->
+                        <div class="fx-chip">
+                            <i class="bi bi-arrow-left-right"></i>
+                            <label for="filterDirection">Jenis</label>
+                            <select id="filterDirection">
+                                <option value="">Masuk & Keluar</option>
+                                <option value="in">Barang Masuk</option>
+                                <option value="out">Barang Keluar</option>
+                            </select>
+                        </div>
+
                     </div>
 
                 </div>
@@ -2418,6 +2429,7 @@
                 let transaction = $('#filterTransaction').val();
                 let location = $('#filterLocation').val();
                 let vendor = $('#filterVendor').val();
+                let direction = $('#filterDirection').val();
                 let search = $('#customSearch').val().trim(); // trim di sini
 
                 let item = new URLSearchParams(window.location.search).get('item');
@@ -2430,6 +2442,7 @@
                 if (transaction) url.searchParams.append('transaction_type', transaction);
                 if (location) url.searchParams.append('location_id', location);
                 if (vendor) url.searchParams.append('vendor_id', vendor);
+                if (direction) url.searchParams.append('direction', direction);
                 if (search) url.searchParams.append('search', search);
 
                 $('#exportBtn').attr('href', url.toString());
@@ -2437,6 +2450,7 @@
 
             $('#filterTransaction').on('change', updateExportUrl);
             $('#filterLocation').on('change', updateExportUrl);
+            $('#filterDirection').on('change', updateExportUrl);
             $('#customSearch').on('keyup input', updateExportUrl); // trigger tiap ketik
 
             updateExportUrl();
@@ -2445,7 +2459,7 @@
             // ============ TAMPILAN FILTER (penanda aktif, hapus pencarian, preset tanggal) ============
             (function() {
                 const $bar = $('#filterBar');
-                const chipFilters = ['#filterLocation', '#filterVendor'];
+                const chipFilters = ['#filterLocation', '#filterVendor', '#filterDirection'];
 
                 function filled($el) {
                     return String($el.val() || '').trim() !== '';
@@ -2753,6 +2767,7 @@
                             d.transaction_type = $('#filterTransaction').val();
                             d.location_id = $('#filterLocation').val();
                             d.vendor_id = $('#filterVendor').val();
+                            d.direction = $('#filterDirection').val();
                             d.item = new URLSearchParams(window.location.search).get('item');
                         }
                     },
@@ -2857,7 +2872,7 @@
                 });
 
                 // hanya jenis transaksi, lokasi & vendor yang auto-reload; tanggal menunggu tombol "Terapkan"
-                $('#filterTransaction,#filterLocation,#filterVendor')
+                $('#filterTransaction,#filterLocation,#filterVendor,#filterDirection')
                     .on('change', function() {
                         table.ajax.reload();
                         updateExportUrl();
@@ -2871,6 +2886,7 @@
                     $('#filterTransaction').val('').trigger('change');
                     $('#filterLocation').val('').trigger('change');
                     $('#filterVendor').val('').trigger('change');
+                    $('#filterDirection').val('').trigger('change');
                     $('#customSearch').val('');
 
                     appliedStartDate = '';

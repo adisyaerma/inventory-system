@@ -29,7 +29,10 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  *
  * $bills = [
  *   ['so', 'customer', 'tanggal', 'status', 'total',
- *    'kolis' => [['no', 'items' => [..], 'lines' => [['nama','qty','satuan','harga','subtotal'], ..]], ..],
+ *    'kolis' => [['no', 'items' => [..], 'lines' => [['nama','deskripsi','catatan','qty','satuan','harga','subtotal'], ..]], ..],
+ *    'so_items' => [..]  (opsional) item SO beserta qty, dipakai sebagai isi koli kalau bill hanya 1 koli
+ *                        (isi koli 1 koli tidak dicatat di database). Tiap elemen: teks "KODE × qty"
+ *                        atau array ['label' => .., 'qty' => ..].
  *    'shared' => [ ...baris material bersama... ]],
  *   ..
  * ]
@@ -37,7 +40,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  */
 class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, WithTitle, WithColumnWidths, WithEvents, WithCustomValueBinder
 {
-    private const NUM_COLS = 12; // A..L
+    private const NUM_COLS = 14; // A..N
 
     private array $rows = [];
     private int $headerRow = 0;
@@ -48,7 +51,79 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
 
     public function __construct(private array $bills, private array $meta)
     {
+        $this->attachSoItems();
         $this->build();
+    }
+
+    /**
+     * Bill dengan 1 koli: isi koli tidak dicatat di database, jadi isinya diambil dari
+     * item SO (staging_outs, atau history kalau sudah terkirim) beserta qty-nya.
+     * Dilewati kalau controller sudah mengirim 'so_items' sendiri. Satu query untuk semua bill.
+     */
+    private function attachSoItems(): void
+    {
+        $need = [];
+        foreach ($this->bills as $i => $bill) {
+            if (count($bill['kolis']) === 1 && empty($bill['kolis'][0]['items']) && empty($bill['so_items'])) {
+                $need[$i] = $bill['so'];
+            }
+        }
+
+        if (! $need) {
+            return;
+        }
+
+        try {
+            $bySo = $this->loadSoItems(array_values(array_unique($need)));
+        } catch (\Throwable $e) {
+            // Gagal ambil item SO tidak boleh menggagalkan export; isi koli jatuh ke "Semua item SO".
+            if (function_exists('report')) {
+                report($e);
+            }
+
+            return;
+        }
+
+        foreach ($need as $i => $so) {
+            if (! empty($bySo[$so])) {
+                $this->bills[$i]['so_items'] = $bySo[$so];
+            }
+        }
+    }
+
+    /**
+     * Item SO + qty total: [so_number => [['label' => kode item, 'qty' => qty], ..]].
+     * Sumber sama seperti halaman bill: staging_outs, ditambah baris yang sudah terkirim (history).
+     */
+    protected function loadSoItems(array $soNumbers): array
+    {
+        $out = array_fill_keys($soNumbers, []);
+
+        $live = \App\Models\StagingOut::with('item')
+            ->whereIn('so_number', $soNumbers)->orderBy('id')->get();
+
+        foreach ($live as $r) {
+            $out[$r->so_number][] = [
+                'label' => $r->item ? (string) $r->item->item_code_internal : 'Barang #'.$r->id,
+                'qty' => $r->qty,
+            ];
+        }
+
+        $archived = \App\Models\StagingOutHistory::with('item')
+            ->whereIn('so_number', $soNumbers)
+            ->whereNotNull('delivery_date')
+            ->whereNotNull('staging_out_id')
+            ->whereNotIn('staging_out_id', $live->pluck('id')->all())
+            ->orderBy('id')->get();
+
+        foreach ($archived as $h) {
+            $out[$h->so_number][] = [
+                'label' => $h->item ? (string) $h->item->item_code_internal : 'Barang #'.$h->staging_out_id,
+                'qty' => $h->initial_qty,
+            ];
+        }
+
+        return $out;
     }
 
     // ------------------------------------------------------------------
@@ -76,7 +151,7 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
 
         $this->headerRow = $this->push([
             'No', 'No. SO', 'Customer', 'Tgl Bill', 'Status SO', 'Koli', 'Isi Koli',
-            'Material', 'Qty', 'Satuan', 'Harga Satuan (Rp)', 'Subtotal (Rp)',
+            'Material', 'Deskripsi', 'Ukuran / Catatan', 'Qty', 'Satuan', 'Harga Satuan (Rp)', 'Subtotal (Rp)',
         ]);
 
         if ($count === 0) {
@@ -98,18 +173,23 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
                 }
             }
 
-            $this->totalRows[] = $this->push([
-                '', '', '', '', '', '', 'Total SO '.$bill['so'], '', '', '', '', (float) $bill['total'],
-            ]);
+            $this->totalRows[] = $this->push(array_merge(
+                array_fill(0, 6, ''),
+                ['Total SO '.$bill['so']],
+                array_fill(0, 6, ''),
+                [(float) $bill['total']]
+            ));
         }
 
-        $this->grandRow = $this->push([
-            'TOTAL KESELURUHAN ('.$count.' bill)', '', '', '', '', '', '', '', '', '', '', $grand,
-        ]);
+        $this->grandRow = $this->push(array_merge(
+            ['TOTAL KESELURUHAN ('.$count.' bill)'],
+            array_fill(0, 12, ''),
+            [$grand]
+        ));
     }
 
     /**
-     * Baris material satu bill: [koli, isi koli, material, qty, satuan, harga, subtotal].
+     * Baris material satu bill: [koli, isi koli, material, deskripsi, ukuran/catatan, qty, satuan, harga, subtotal].
      */
     private function flattenLines(array $bill): array
     {
@@ -118,11 +198,18 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
 
         foreach ($bill['kolis'] as $koli) {
             $label = 'Koli '.$koli['no'];
-            // Isi koli hanya dicatat kalau SO dipacking lebih dari 1 koli.
-            $isi = $multi ? ($koli['items'] ? implode(', ', $koli['items']) : '-') : 'Semua item SO';
+            // Isi koli hanya dicatat di database kalau SO dipacking lebih dari 1 koli.
+            // Untuk 1 koli, isinya = semua item SO ('so_items', lengkap dengan qty).
+            $items = $koli['items'] ?? [];
+            if (! $multi && ! $items) {
+                $items = $bill['so_items'] ?? [];
+            }
+            $isi = $items
+                ? implode(', ', array_map(fn ($it) => $this->itemText($it), $items))
+                : ($multi ? '-' : 'Semua item SO');
 
             if (! $koli['lines']) {
-                $out[] = [$label, $isi, '(belum ada material)', '', '', '', ''];
+                $out[] = [$label, $isi, '(belum ada material)', '', '', '', '', '', ''];
 
                 continue;
             }
@@ -131,7 +218,7 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
                 $out[] = [
                     $n === 0 ? $label : '',
                     $n === 0 ? $isi : '',
-                    $l['nama'], $l['qty'], $l['satuan'] ?: '', $l['harga'], $l['subtotal'],
+                    $l['nama'], $l['deskripsi'] ?? '', $l['catatan'] ?? '', $l['qty'], $l['satuan'] ?: '', $l['harga'], $l['subtotal'],
                 ];
             }
         }
@@ -140,11 +227,28 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
             $out[] = [
                 $n === 0 ? 'Bersama' : '',
                 $n === 0 ? 'Semua koli' : '',
-                $l['nama'], $l['qty'], $l['satuan'] ?: '', $l['harga'], $l['subtotal'],
+                $l['nama'], $l['deskripsi'] ?? '', $l['catatan'] ?? '', $l['qty'], $l['satuan'] ?: '', $l['harga'], $l['subtotal'],
             ];
         }
 
-        return $out ?: [['-', '-', '(belum ada material)', '', '', '', '']];
+        return $out ?: [['-', '-', '(belum ada material)', '', '', '', '', '', '']];
+    }
+
+    /** Satu item isi koli jadi teks: "KODE × qty". Terima teks jadi atau array ['label'|'item_label', 'qty']. */
+    private function itemText($it): string
+    {
+        if (! is_array($it)) {
+            return (string) $it;
+        }
+
+        $label = (string) ($it['label'] ?? $it['item_label'] ?? '');
+        $qty = $it['qty'] ?? null;
+
+        if ($qty === null || $qty === '' || (float) $qty <= 0) {
+            return $label;
+        }
+
+        return $label.' × '.rtrim(rtrim(number_format((float) $qty, 3, ',', '.'), '0'), ',');
     }
 
     /** Tambah satu baris, kembalikan nomor barisnya di Excel (mulai 1). */
@@ -178,7 +282,7 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
     {
         return [
             'A' => 6, 'B' => 20, 'C' => 26, 'D' => 12, 'E' => 15, 'F' => 11,
-            'G' => 24, 'H' => 30, 'I' => 9, 'J' => 10, 'K' => 18, 'L' => 18,
+            'G' => 24, 'H' => 30, 'I' => 34, 'J' => 26, 'K' => 9, 'L' => 10, 'M' => 18, 'N' => 18,
         ];
     }
 
@@ -221,12 +325,12 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
 
         // Judul & ringkasan filter
         foreach ([1, 2, 3, 4] as $r) {
-            $s->mergeCells("A{$r}:L{$r}");
+            $s->mergeCells("A{$r}:N{$r}");
         }
         $s->getStyle('A1')->applyFromArray(['font' => ['bold' => true, 'size' => 16, 'color' => ['argb' => 'FF1F3864']]]);
         $s->getRowDimension(1)->setRowHeight(28);
         $s->getStyle('A2')->applyFromArray(['font' => ['italic' => true, 'color' => ['argb' => 'FF595959']]]);
-        $s->getStyle('A3:L4')->applyFromArray([
+        $s->getStyle('A3:N4')->applyFromArray([
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFF2F2F2']],
             'font' => ['size' => 10],
             'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
@@ -235,7 +339,7 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
         $s->getRowDimension(4)->setRowHeight(22);
 
         // Header tabel
-        $s->getStyle("A{$h}:L{$h}")->applyFromArray([
+        $s->getStyle("A{$h}:N{$h}")->applyFromArray([
             'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1F4E78']],
             'alignment' => [
@@ -249,15 +353,15 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
 
         if ($this->emptyRow) {
             $r = $this->emptyRow;
-            $s->mergeCells("A{$r}:L{$r}");
-            $s->getStyle("A{$r}:L{$r}")->applyFromArray([
+            $s->mergeCells("A{$r}:N{$r}");
+            $s->getStyle("A{$r}:N{$r}")->applyFromArray([
                 'font' => ['italic' => true, 'color' => ['argb' => 'FF7F7F7F']],
                 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
                 'borders' => ['allBorders' => $thin],
             ]);
         } else {
             $dataEnd = $this->grandRow - 1;
-            $body = "A{$first}:L{$dataEnd}";
+            $body = "A{$first}:N{$dataEnd}";
 
             $s->getStyle($body)->applyFromArray([
                 'borders' => ['allBorders' => $thin],
@@ -266,23 +370,23 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
 
             // Teks panjang turun baris, angka rata kanan, kolom pendek rata tengah
             $s->getStyle("C{$first}:C{$dataEnd}")->getAlignment()->setWrapText(true);
-            $s->getStyle("G{$first}:H{$dataEnd}")->getAlignment()->setWrapText(true);
+            $s->getStyle("G{$first}:J{$dataEnd}")->getAlignment()->setWrapText(true);
             foreach (['A', 'D', 'E', 'F'] as $col) {
                 $s->getStyle("{$col}{$first}:{$col}{$dataEnd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             }
-            $s->getStyle("I{$first}:I{$dataEnd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $s->getStyle("K{$first}:K{$dataEnd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
             // Awal tiap bill: garis pemisah tebal, No. SO tebal
             foreach ($this->billStartRows as $r) {
-                $s->getStyle("A{$r}:L{$r}")->getBorders()->getTop()
+                $s->getStyle("A{$r}:N{$r}")->getBorders()->getTop()
                     ->setBorderStyle(Border::BORDER_MEDIUM)->getColor()->setARGB('FF7F7F7F');
                 $s->getStyle("B{$r}")->getFont()->setBold(true);
             }
 
             // Baris "Total SO"
             foreach ($this->totalRows as $r) {
-                $s->mergeCells("G{$r}:K{$r}");
-                $s->getStyle("A{$r}:L{$r}")->applyFromArray([
+                $s->mergeCells("G{$r}:M{$r}");
+                $s->getStyle("A{$r}:N{$r}")->applyFromArray([
                     'font' => ['bold' => true],
                     'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFDDEBF7']],
                     'borders' => [
@@ -293,10 +397,10 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
                 $s->getStyle("G{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
             }
 
-            // Total keseluruhan
+            //   Total keseluruhan
             $g = $this->grandRow;
-            $s->mergeCells("A{$g}:K{$g}");
-            $s->getStyle("A{$g}:L{$g}")->applyFromArray([
+            $s->mergeCells("A{$g}:M{$g}");
+            $s->getStyle("A{$g}:N{$g}")->applyFromArray([
                 'font' => ['bold' => true, 'size' => 11, 'color' => ['argb' => 'FFFFFFFF']],
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1F4E78']],
                 'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
@@ -305,8 +409,8 @@ class PackingBillHistoryExport extends DefaultValueBinder implements FromArray, 
             $s->getRowDimension($g)->setRowHeight(24);
 
             // Harga & subtotal
-            $s->getStyle("K{$first}:L{$g}")->getNumberFormat()->setFormatCode('#,##0.00');
-            $s->getStyle("K{$first}:L{$g}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $s->getStyle("M{$first}:N{$g}")->getNumberFormat()->setFormatCode('#,##0.00');
+            $s->getStyle("M{$first}:N{$g}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
         }
 
         // Header tabel tetap terlihat saat scroll

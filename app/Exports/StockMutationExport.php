@@ -158,6 +158,13 @@ class StockMutationExport implements FromArray, WithEvents
             $query->where('transaction_type', $this->request->transaction_type);
         }
 
+        // Jenis mutasi: in = barang masuk (qty_in > 0), out = barang keluar (qty_out > 0).
+        if ($this->request->direction === 'in') {
+            $query->where('qty_in', '>', 0);
+        } elseif ($this->request->direction === 'out') {
+            $query->where('qty_out', '>', 0);
+        }
+
         if ($this->request->filled('search')) {
             $search = $this->request->search;
 
@@ -225,6 +232,12 @@ class StockMutationExport implements FromArray, WithEvents
             ? optional(Vendor::find($this->request->vendor_id))->name
             : null;
 
+        $directionLabel = match ($this->request->direction) {
+            'in' => 'Barang Masuk',
+            'out' => 'Barang Keluar',
+            default => 'Masuk & Keluar',
+        };
+
         $dateRangeLabel = '-';
 
         if ($this->request->filled('start_date') || $this->request->filled('end_date')) {
@@ -239,6 +252,7 @@ class StockMutationExport implements FromArray, WithEvents
         $rows[] = ['Filter Lokasi', $locationLabel ?: 'Semua Lokasi'];
         $rows[] = ['Filter Vendor', $vendorLabel ?: 'Semua Vendor'];
         $rows[] = ['Filter Tipe Transaksi', $this->request->filled('transaction_type') ? $this->request->transaction_type : 'Semua Tipe'];
+        $rows[] = ['Filter Jenis', $directionLabel];
         $rows[] = ['Filter Tanggal', $dateRangeLabel];
         $rows[] = ['Kata Kunci Pencarian', $this->request->filled('search') ? $this->request->search : '-'];
         $rows[] = ['Total Data', $mutations->count()];
