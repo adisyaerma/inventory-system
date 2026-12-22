@@ -800,18 +800,18 @@
                                 <div class="as-card-icon"><i class="bx bx-box"></i></div>
                                 <div>
                                     <strong>Informasi Material</strong>
-                                    <small>Kode dibuat otomatis. Isi nama, satuan, dan harga per satuan.</small>
+                                    <small>Kode boleh diketik sendiri, atau dikosongkan agar dibuat otomatis.</small>
                                 </div>
                             </div>
 
-                            {{-- <div class="mb-3">
+                            <div class="mb-3">
                                 <label class="form-label fw-semibold">Kode</label>
                                 <div class="input-group">
                                     <span class="input-group-text"><i class="bx bx-barcode"></i></span>
-                                    <input type="text" class="form-control form-control-sm" id="mKode" readonly
-                                        placeholder="Dibuat otomatis (MAT-001, MAT-002, ...)">
+                                    <input type="text" class="form-control form-control-sm" id="mKode" maxlength="255"
+                                        placeholder="Kosongkan untuk otomatis (MAT-001, ...)">
                                 </div>
-                            </div> --}}
+                            </div>
 
                             <div class="mb-3">
                                 <label class="form-label fw-semibold">Nama Material</label>
@@ -1139,6 +1139,7 @@
                         'Accept': 'application/json'
                     },
                     data: {
+                        kode: $('#mKode').val().trim(),
                         nama: $('#mNama').val().trim(),
                         satuan: $('#mSatuan').val().trim(),
                         deskripsi: $('#mDeskripsi').val().trim(),
