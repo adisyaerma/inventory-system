@@ -351,7 +351,7 @@ class StagingOutController extends Controller
             $billHtml = '<span class="text-muted small" title="Isi No. SO dulu agar bisa membuat bill">Tanpa No. SO</span>';
         } elseif ($bill) {
             $billHtml = '<a href="'.e(route('packing-bills.form', ['so_number' => $soNumber])).'" class="so-bill-btn has-bill" title="Lihat / edit bill">'
-                .'<i class="bx bx-receipt"></i><span>Rp '.number_format((float) $bill->total, 0, ',', '.').'</span></a>';
+                .'<i class="bx bx-check-circle"></i><span>Bill sudah dibuat</span></a>';
         } else {
             $billHtml = '<a href="'.e(route('packing-bills.form', ['so_number' => $soNumber])).'" class="so-bill-btn" title="Buat bill packing">'
                 .'<i class="bx bx-plus"></i><span>Buat Bill</span></a>';
@@ -1890,6 +1890,50 @@ class StagingOutController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Data berhasil dihapus',
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Isi tanggal kirim (resi pengiriman) untuk beberapa barang sekaligus. Tiap barang diproses sama seperti
+     * konfirmasi kirim satuan (stok keluar tercatat, history ditulis, lalu dipindah ke history).
+     */
+    public function bulkConfirmDelivery(Request $request)
+    {
+        $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:staging_outs,id',
+            'delivery_receipt_date' => 'required|date',
+        ], [
+            'ids.required' => 'Pilih minimal 1 barang.',
+            'delivery_receipt_date.required' => 'Tanggal resi pengiriman belum diisi.',
+            'delivery_receipt_date.date' => 'Tanggal resi pengiriman tidak valid.',
+        ]);
+
+        try {
+            $count = DB::transaction(function () use ($request) {
+                // Barang yang berbagi baris SO (diambil dari beberapa lokasi) ikut diproses bersama.
+                $rows = $this->expandGroups(StagingOut::whereIn('id', $request->ids)->lockForUpdate()->get());
+
+                foreach ($rows as $row) {
+                    if ($row->delivery_receipt_date) {
+                        continue;
+                    }
+
+                    $this->applyUpdate($row, ['delivery_receipt_date' => $request->delivery_receipt_date]);
+                }
+
+                return count(array_unique($request->ids));
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => $count.' barang berhasil dikonfirmasi kirim. Data dipindahkan ke history.',
             ]);
         } catch (\Exception $e) {
             return response()->json([

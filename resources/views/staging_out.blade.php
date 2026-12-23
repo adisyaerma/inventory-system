@@ -2245,7 +2245,8 @@
                     </div>
 
                     <div class="modal-body px-4 pt-2 pb-3">
-                        <div class="d-flex align-items-start gap-3 p-3 rounded-3 mb-4" style="background: #f8f9fa;">
+                        <div class="d-flex align-items-start gap-3 p-3 rounded-3 mb-4"
+                            style="background: rgba(var(--bs-success-rgb), .1);">
                             <div class="text-success mt-1"><i class="bx bx-info-circle fs-4"></i></div>
                             <div>
                                 <div class="fw-semibold mb-1">Satu tanggal untuk semua barang terpilih</div>
@@ -5486,10 +5487,19 @@
             $('#formBulkDelivery').on('submit', function(e) {
                 e.preventDefault();
 
-                if (reportChecks(collectChecks([{
-                        el: '#bulkDeliveryDate',
-                        validate: requiredCheck('Tanggal resi pengiriman belum diisi.')
-                    }]), 'Tanggal belum diisi')) return;
+                // Helper validasi (reportChecks dll.) ada di blok script lain, jadi dicek langsung di sini.
+                if (!$('#bulkDeliveryDate').val()) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Tanggal belum diisi',
+                        text: 'Tanggal resi pengiriman belum diisi.',
+                        didOpen: () => {
+                            document.querySelector('.swal2-container').style.zIndex = '9999999';
+                        }
+                    });
+                    $('#bulkDeliveryDate').trigger('focus');
+                    return;
+                }
 
                 if (!URL_BULK_DELIVERY) {
                     Swal.fire({
@@ -5534,7 +5544,24 @@
                     },
                     error: function(xhr) {
                         $('#btnSaveBulkDelivery').prop('disabled', false).html(btnHtml);
-                        showAjaxError(xhr);
+
+                        let msg = 'Terjadi kesalahan pada server. Coba lagi beberapa saat.';
+                        if (xhr.status === 0) msg = 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.';
+                        else if (xhr.status === 419) msg = 'Sesi sudah habis. Muat ulang halaman lalu coba lagi.';
+                        else if (xhr.responseJSON && xhr.responseJSON.errors) {
+                            msg = Object.values(xhr.responseJSON.errors).flat().join('\n');
+                        } else if (xhr.responseJSON && xhr.responseJSON.message) {
+                            msg = xhr.responseJSON.message;
+                        }
+
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Gagal mengisi tanggal kirim',
+                            text: msg,
+                            didOpen: () => {
+                                document.querySelector('.swal2-container').style.zIndex = '9999999';
+                            }
+                        });
                     }
                 });
             });
